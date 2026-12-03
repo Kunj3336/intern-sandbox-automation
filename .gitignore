@@ -1,0 +1,18 @@
+# Terraform state & providers
+*.tfstate
+*.tfstate.*
+.terraform/
+.terraform.lock.hcl
+
+# Secrets, keys & lab credentials
+*.pem
+*.key
+*.token
+token.txt
+.env
+secrets/
+ansible/group_vars/vault.yml
+
+# Team runtime logs & temporary state
+logs/
+.lab-state/

@@ -1,0 +1,28 @@
+---
+- name: Remove intern team sandbox Ansible-managed resources
+  hosts: lab_hosts
+  gather_facts: false
+  vars:
+    team_id: "{{ lookup('env', 'TEAM') }}"
+    team_slug: "{{ team_id | replace('-', '_') }}"
+    state_dir: "{{ playbook_dir }}/../.lab-state/teams/{{ team_id }}"
+  tasks:
+    - name: Remove S3 team bucket
+      ansible.builtin.include_role:
+        name: s3_team_bucket
+        tasks_from: remove.yml
+
+    - name: Remove PostgreSQL team database and role
+      ansible.builtin.include_role:
+        name: postgres_team
+        tasks_from: remove.yml
+
+    - name: Remove WireGuard team peer and keys
+      ansible.builtin.include_role:
+        name: wireguard_peer
+        tasks_from: remove.yml
+
+    - name: Remove local team state directory
+      ansible.builtin.file:
+        path: "{{ state_dir }}"
+        state: absent

@@ -1,0 +1,12 @@
+---
+- name: Ensure local team state directory exists
+  ansible.builtin.file:
+    path: "{{ state_dir }}"
+    state: directory
+    mode: "0700"
+
+- name: Write team ownership metadata inside sandbox VM container
+  ansible.builtin.command: >
+    docker exec sandbox-vm-{{ team_id }} sh -c
+    'printf "{\"team\":\"%s\",\"managed_by\":\"intern-sandbox\",\"environment\":\"disposable-lab\"}\n" "{{ team_id }}" > /etc/sandbox-team.json'
+  changed_when: false

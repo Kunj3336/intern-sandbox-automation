@@ -1,0 +1,19 @@
+---
+- name: Drop team Postgres database
+  community.postgresql.postgresql_db:
+    login_host: "127.0.0.1"
+    login_port: 5432
+    login_user: "labadmin"
+    login_password: "labadminpassword"
+    name: "{{ team_slug }}_db"
+    state: absent
+
+- name: Drop team Postgres login role
+  community.postgresql.postgresql_user:
+    login_host: "127.0.0.1"
+    login_port: 5432
+    login_user: "labadmin"
+    login_password: "labadminpassword"
+    login_db: "postgres"
+    name: "{{ team_slug }}_user"
+    state: absent

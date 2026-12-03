@@ -1,0 +1,17 @@
+---
+- name: Create and tag team S3 bucket in local lab S3
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import boto3
+        from botocore.exceptions import ClientError
+        s3 = boto3.client("s3", endpoint_url="http://127.0.0.1:4566", region_name="us-east-1", aws_access_key_id="test", aws_secret_access_key="test")
+        bucket = "sandbox-{{ team_id }}"
+        try:
+            s3.head_bucket(Bucket=bucket)
+        except ClientError:
+            s3.create_bucket(Bucket=bucket)
+        s3.put_bucket_tagging(Bucket=bucket, Tagging={"TagSet": [{"Key": "team", "Value": "{{ team_id }}"}, {"Key": "managed_by", "Value": "intern-sandbox"}]})
+  changed_when: false

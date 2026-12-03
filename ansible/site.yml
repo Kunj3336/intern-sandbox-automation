@@ -1,0 +1,13 @@
+---
+- name: Configure intern team sandbox resources
+  hosts: lab_hosts
+  gather_facts: false
+  vars:
+    team_id: "{{ lookup('env', 'TEAM') }}"
+    team_slug: "{{ team_id | replace('-', '_') }}"
+    state_dir: "{{ playbook_dir }}/../.lab-state/teams/{{ team_id }}"
+  roles:
+    - vm_baseline
+    - wireguard_peer
+    - postgres_team
+    - s3_team_bucket

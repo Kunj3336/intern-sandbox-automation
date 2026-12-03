@@ -1,0 +1,20 @@
+---
+- name: Empty and delete team S3 bucket from local lab S3
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import boto3
+        from botocore.exceptions import ClientError
+        s3 = boto3.client("s3", endpoint_url="http://127.0.0.1:4566", region_name="us-east-1", aws_access_key_id="test", aws_secret_access_key="test")
+        bucket = "sandbox-{{ team_id }}"
+        try:
+            s3.head_bucket(Bucket=bucket)
+            objs = s3.list_objects_v2(Bucket=bucket).get("Contents", [])
+            if objs:
+                s3.delete_objects(Bucket=bucket, Delete={"Objects": [{"Key": o["Key"]} for o in objs]})
+            s3.delete_bucket(Bucket=bucket)
+        except ClientError:
+            pass
+  changed_when: false

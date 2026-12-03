@@ -1,0 +1,11 @@
+---
+- name: Remove team WireGuard peer block from lab config
+  ansible.builtin.shell: |
+    set -euo pipefail
+    WG_CONF="{{ playbook_dir }}/../.lab-state/wg0-lab.conf"
+    if [ -f "$WG_CONF" ]; then
+      sed -i '/# BEGIN TEAM {{ team_id }}/,/# END TEAM {{ team_id }}/d' "$WG_CONF"
+    fi
+  args:
+    executable: /bin/bash
+  changed_when: false

@@ -1,0 +1,29 @@
+---
+- name: Generate WireGuard private and public keypair for team
+  ansible.builtin.shell: |
+    set -euo pipefail
+    if [ ! -f "{{ state_dir }}/wg_private.key" ]; then
+      wg genkey | tee "{{ state_dir }}/wg_private.key" | wg pubkey > "{{ state_dir }}/wg_public.key"
+      chmod 600 "{{ state_dir }}/wg_private.key"
+    fi
+  args:
+    executable: /bin/bash
+  changed_when: false
+
+- name: Compute deterministic lab tunnel IP and add peer stanza
+  ansible.builtin.shell: |
+    set -euo pipefail
+    WG_CONF="{{ playbook_dir }}/../.lab-state/wg0-lab.conf"
+    touch "$WG_CONF"
+    PUB_KEY=$(cat "{{ state_dir }}/wg_public.key")
+    HASH_HEX=$(printf '%s' "{{ team_id }}" | sha256sum | cut -c1-4)
+    OCT3=$(( 16#${HASH_HEX:0:2} % 250 + 1 ))
+    OCT4=$(( 16#${HASH_HEX:2:2} % 250 + 2 ))
+    PEER_IP="10.200.${OCT3}.${OCT4}/32"
+
+    if ! grep -q "# BEGIN TEAM {{ team_id }}" "$WG_CONF"; then
+      printf '# BEGIN TEAM {{ team_id }}\n[Peer]\nPublicKey = %s\nAllowedIPs = %s\n# END TEAM {{ team_id }}\n' "$PUB_KEY" "$PEER_IP" >> "$WG_CONF"
+    fi
+  args:
+    executable: /bin/bash
+  changed_when: false
