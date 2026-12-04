@@ -6,7 +6,15 @@
     mode: "0700"
 
 - name: Write team ownership metadata inside sandbox VM container
-  ansible.builtin.command: >
-    docker exec sandbox-vm-{{ team_id }} sh -c
-    'printf "{\"team\":\"%s\",\"managed_by\":\"intern-sandbox\",\"environment\":\"disposable-lab\"}\n" "{{ team_id }}" > /etc/sandbox-team.json'
-  changed_when: false
+  ansible.builtin.shell: |
+    set -euo pipefail
+    EXPECTED='{"team":"{{ team_id }}","managed_by":"intern-sandbox","environment":"disposable-lab"}'
+    CURRENT=$(docker exec sandbox-vm-{{ team_id }} cat /etc/sandbox-team.json 2>/dev/null || true)
+    if [ "$CURRENT" != "$EXPECTED" ]; then
+      printf '%s\n' "$EXPECTED" | docker exec -i sandbox-vm-{{ team_id }} sh -c 'cat > /etc/sandbox-team.json'
+      echo "CHANGED"
+    fi
+  args:
+    executable: /bin/bash
+  register: vm_meta
+  changed_when: "'CHANGED' in vm_meta.stdout"

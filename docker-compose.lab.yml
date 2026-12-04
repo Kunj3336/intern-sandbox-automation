@@ -24,7 +24,7 @@ services:
       - "127.0.0.1:4566:4566"
 
   lab-nomad:
-    image: hashicorp/nomad:1.8.4
+    image: hashicorp/nomad:2.1.1
     container_name: lab-shared-nomad
     command: ["agent", "-server", "-bootstrap-expect=1", "-bind=0.0.0.0", "-network-interface=lo", "-data-dir=/tmp/nomad", "-acl-enabled"]
     ports:

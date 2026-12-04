@@ -1,8 +1,8 @@
 # Intern Team Sandbox Automation
 
-Automated, self-contained provisioning and teardown pipeline for isolated intern team sandboxes using **Terraform**, **Ansible**, **Docker**, **HashiCorp Nomad**, **WireGuard**, **PostgreSQL**, and **S3-compatible object storage (LocalStack)**.
+Automated, self-contained provisioning and teardown pipeline for isolated intern team sandboxes using **Terraform**, **Ansible**, **Docker**, **HashiCorp Nomad (v2.1.1)**, **WireGuard**, **PostgreSQL**, and **S3-compatible object storage (LocalStack)**.
 
-Every team sandbox is provisioned with strict ownership metadata (`managed_by=intern-sandbox`, `team=<TEAM>`), per-team isolated Terraform state, fail-closed input validation, and automated zero-leftover teardown verification.
+Every team sandbox is provisioned with strict ownership metadata (`managed_by=intern-sandbox`, `team=<TEAM>`), per-team isolated Terraform state, fail-closed input validation, collision-safe WireGuard IP allocation, and automated 10-point zero-leftover verification.
 
 ---
 
@@ -15,18 +15,18 @@ make team-up TEAM=lab-team-03
   │     └── Verifies local lab endpoints (Docker, Nomad :4646, Postgres :5432, S3 :4566)
   │
   ├── [2] Terraform Per-Team Isolated State (.lab-state/tf-<TEAM>/terraform.tfstate)
-  │     ├── modules/network    -> Isolated Docker bridge network (`sandbox-net-<TEAM>`)
-  │     ├── modules/vm         -> Ubuntu 24.04 sandbox container (`sandbox-vm-<TEAM>`)
-  │     └── modules/nomad-team -> Nomad namespace (`<TEAM>`), scoped ACL policy & client token
+  │     ├── modules/network    -> Isolated Docker bridge network (sandbox-net-<TEAM>)
+  │     ├── modules/vm         -> Ubuntu 24.04 sandbox container (sandbox-vm-<TEAM>)
+  │     └── modules/nomad-team -> Nomad namespace (<TEAM>), scoped ACL policy & client token
   │
   ├── [3] Ansible Team Configuration (ansible/site.yml)
-  │     ├── vm_baseline        -> Writes `/etc/sandbox-team.json` ownership metadata inside VM
-  │     ├── wireguard_peer     -> Generates Curve25519 keypair & deterministic `/32` peer entry
-  │     ├── postgres_team      -> Creates login role (`<team_slug>_user`) & DB (`<team_slug>_db`)
-  │     └── s3_team_bucket     -> Creates & tags S3 bucket (`sandbox-<TEAM>`)
+  │     ├── vm_baseline        -> Writes /etc/sandbox-team.json ownership metadata inside VM
+  │     ├── wireguard_peer     -> Generates Curve25519 keypair & collision-free /32 peer entry
+  │     ├── postgres_team      -> Creates login role (<team_slug>_user) & DB (<team_slug>_db)
+  │     └── s3_team_bucket     -> Creates & tags S3 bucket (sandbox-<TEAM>)
   │
-  └── [4] Automated Verification (scripts/team-check.sh)
-        └── Confirms all 8 team resources exist (`--expect-present`) or are absent (`--expect-absent`)
+  └── [4] Automated 10-Point Verification (scripts/team-check.sh)
+        └── Confirms all 10 team resources exist (--expect-present) or are absent (--expect-absent)
 ```
 
 ---
@@ -35,17 +35,21 @@ make team-up TEAM=lab-team-03
 
 ```text
 intern-sandbox-automation/
-├── Makefile                          # Single-command operator entrypoint (lab-up, team-up, team-down, team-check)
-├── docker-compose.lab.yml            # Local backing lab services (PostgreSQL 16, LocalStack S3, Nomad 1.8.4)
+├── Makefile                          # Single-command operator entrypoint (lab-up, lab-bootstrap, team-up, team-down, soak)
+├── docker-compose.lab.yml            # Local backing lab services (PostgreSQL 16, LocalStack S3, Nomad 2.1.1)
 ├── docs/
-│   ├── manual-steps.md               # Manual dependency inventory for provisioning & teardown
 │   ├── design.md                     # Architecture, state isolation, and guardrail design
+│   ├── manual-steps.md               # Manual dependency inventory for provisioning & teardown
+│   ├── RUNBOOK.md                    # Operator recovery & manual cleanup procedures
 │   └── evidence/                     # Verification screenshots
 │       ├── 02-terraform-plan.png
 │       ├── 03-team-up-check.png
-│       └── 04-team-down-clean.png
+│       ├── 04-team-down-clean.png
+│       ├── 05-soak-three-teams.png
+│       └── 06-break-and-fix.png
 ├── terraform/
-│   ├── versions.tf                   # Terraform & provider constraints (kreuzwerker/docker ~> 3.6.0, nomad ~> 2.3.1)
+│   ├── .terraform.lock.hcl           # Pinned provider versions (kreuzwerker/docker, hashicorp/nomad)
+│   ├── versions.tf                   # Terraform & provider version constraints
 │   ├── providers.tf                  # Local Docker socket & Nomad HTTP provider configuration
 │   ├── variables.tf                  # Input validation rules for team_id and disposable-lab guard
 │   ├── main.tf                       # Root module wiring network, vm, and nomad-team
@@ -55,19 +59,22 @@ intern-sandbox-automation/
 │       ├── vm/main.tf                # Per-team Ubuntu 24.04 container attached to team network
 │       └── nomad-team/main.tf        # Nomad namespace, namespace-scoped ACL policy, and client token
 ├── ansible/
+│   ├── group_vars/all.yml            # Centralized lab credentials & endpoint settings
 │   ├── inventory/lab.ini             # Local execution inventory
-│   ├── site.yml                      # Provisioning playbook
+│   ├── site.yml                      # Idempotent provisioning playbook
 │   ├── teardown.yml                  # Reverse-dependency teardown playbook
 │   └── roles/
 │       ├── vm_baseline/tasks/        # Container metadata & baseline configuration
-│       ├── wireguard_peer/tasks/     # Keypair generation, deterministic subnet IP, and peer cleanup
+│       ├── wireguard_peer/tasks/     # Keypair generation, collision-free subnet IP, and peer cleanup
 │       ├── postgres_team/tasks/      # Scoped PostgreSQL role & database lifecycle
 │       └── s3_team_bucket/tasks/     # S3 bucket creation, tagging, emptying, and deletion
 └── scripts/
     ├── common.sh                     # Fail-closed TEAM validation & lab health checks
+    ├── lab-bootstrap.sh              # Idempotent Nomad ACL leader wait & bootstrap token setup
     ├── team-up.sh                    # End-to-end team provisioning workflow
     ├── team-down.sh                  # Reverse-order teardown & zero-leftover audit
-    └── team-check.sh                 # 8-point resource state verifier
+    ├── team-check.sh                 # 10-point resource state verifier
+    └── soak.sh                       # Sequential 3-team create/verify/destroy soak test
 ```
 
 ---
@@ -86,33 +93,34 @@ intern-sandbox-automation/
 
 ```bash
 make lab-up
-
-# Wait for Nomad leader election and store local bootstrap management token
-until curl -sf [http://127.0.0.1:4646/v1/status/leader](http://127.0.0.1:4646/v1/status/leader) | grep -q ":4647"; do sleep 1; done
-mkdir -p .lab-state
-curl -s -X POST [http://127.0.0.1:4646/v1/acl/bootstrap](http://127.0.0.1:4646/v1/acl/bootstrap) | jq -r '.SecretID' > .lab-state/nomad.token
-chmod 600 .lab-state/nomad.token
+make lab-bootstrap
 ```
 
-### 2. Provision an Isolated Team Sandbox (`make team-up`)
+### 2. Provision an Isolated Team Sandbox
 
 ```bash
 make team-up TEAM=lab-team-03
 ```
 
-### 3. Verify Sandbox State (`make team-check`)
+### 3. Verify All 10 Sandbox Resources
 
 ```bash
 make team-check TEAM=lab-team-03
 ```
 
-### 4. Destroy Sandbox & Verify Zero Leftovers (`make team-down`)
+### 4. Destroy Sandbox & Verify Zero Leftovers
 
 ```bash
 make team-down TEAM=lab-team-03
 ```
 
-### 5. Stop Shared Lab Services
+### 5. Run the 3-Team Sequential Soak Test (`lab-team-01` .. `lab-team-03`)
+
+```bash
+make soak
+```
+
+### 6. Stop Shared Lab Services
 
 ```bash
 make lab-down
@@ -120,15 +128,15 @@ make lab-down
 
 ---
 
-## Guardrails & Safety Controls
+## Guardrails & Emergency Runbook
 
 | Control | Implementation | Purpose |
 | :--- | :--- | :--- |
 | **Fail-Closed Input Validation** | Regex `^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$` in `scripts/common.sh` & `terraform/variables.tf` | Rejects empty, malformed, or path-traversal `TEAM` values with exit code `2` |
 | **Per-Team State Isolation** | `-state=.lab-state/tf-<TEAM>/terraform.tfstate` | Isolates state per team so destroying one sandbox never impacts other teams |
-| **Environment Guard** | `lab_environment == "disposable-lab"` validation in `terraform/variables.tf` | Prevents accidental execution outside the local lab boundary |
-| **Explicit Resource Ownership** | `managed_by=intern-sandbox` and `team=<TEAM>` labels/tags on networks, containers, and buckets | Enables deterministic auditing and cleanup |
-| **Reverse-Order Teardown** | `ansible/teardown.yml` runs before `terraform destroy`, followed by `team-check.sh --expect-absent` | Empties S3 buckets, drops DBs/roles, removes WireGuard peers, and destroys compute/network cleanly |
+| **WireGuard IP Collision Guard** | Subnet probe loop in `ansible/roles/wireguard_peer/tasks/main.yml` | Checks `.lab-state/wg0-lab.conf` before assigning `/32` tunnel IPs so teams never collide |
+| **10-Point Zero-Leftover Audit** | `scripts/team-check.sh --expect-absent` | Verifies Docker network/container, Nomad namespace/policy/token, WireGuard peer, Postgres DB/role, S3 bucket, and local state folder are removed |
+| **Operator Recovery Runbook** | `docs/RUNBOOK.md` | Step-by-step recovery and manual reverse-order cleanup if `team-up` or `team-down` fails halfway |
 
 ---
 
@@ -139,12 +147,22 @@ Validates creation of the isolated Docker network, Ubuntu container, Nomad names
 
 ![Terraform Plan Output](docs/evidence/02-terraform-plan.png)
 
-### 2. End-to-End Provisioning & 8-Point Health Check (`make team-up`)
-Confirms Terraform provisioning, Ansible role execution (`vm_baseline`, `wireguard_peer`, `postgres_team`, `s3_team_bucket`), and all 8 `team-check.sh` assertions passing:
+### 2. End-to-End Provisioning & Health Check (`make team-up`)
+Confirms Terraform provisioning, Ansible role execution (`vm_baseline`, `wireguard_peer`, `postgres_team`, `s3_team_bucket`), and `team-check.sh` assertions passing:
 
 ![Team Up Verification](docs/evidence/03-team-up-check.png)
 
 ### 3. Full Teardown & Zero-Leftover Verification (`make team-down`)
-Confirms reverse-order Ansible removal, Terraform destruction of all 6 resources, and all 8 `team-check.sh --expect-absent` assertions passing:
+Confirms reverse-order Ansible removal, Terraform destruction of all 6 resources, and `team-check.sh --expect-absent` assertions passing:
 
 ![Team Down Clean Verification](docs/evidence/04-team-down-clean.png)
+
+### 4. Multi-Team Sequential Soak Test (`make soak`)
+Creates, verifies, and destroys `lab-team-01`, `lab-team-02`, and `lab-team-03` one after another with all 10 `--expect-absent` checks passing per team:
+
+![Soak Test Three Teams](docs/evidence/05-soak-three-teams.png)
+
+### 5. Break-and-Fix Self-Healing Demo (`lab-team-01`)
+After manually deleting `sandbox-lab-team-01` S3 bucket (`team-check.sh` fails on missing bucket), re-running `make team-up TEAM=lab-team-01` detects the drift (`changed=1` on `s3_team_bucket`, `ok=8` on unchanged resources) and restores all 10 checks to `[OK]`:
+
+![Break and Fix Recovery](docs/evidence/06-break-and-fix.png)

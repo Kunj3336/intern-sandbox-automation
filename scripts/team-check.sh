@@ -45,13 +45,16 @@ check_item "Nomad namespace ${TEAM}" "$ns_ex"
 curl -sf -H "X-Nomad-Token: ${NOMAD_TOKEN}" "http://127.0.0.1:4646/v1/acl/policy/team-${TEAM}-policy" >/dev/null 2>&1 && pol_ex="yes" || pol_ex="no"
 check_item "Nomad ACL policy team-${TEAM}-policy" "$pol_ex"
 
+curl -sf -H "X-Nomad-Token: ${NOMAD_TOKEN}" "http://127.0.0.1:4646/v1/acl/tokens" | grep -q "\"Name\":\"team-${TEAM}-token\"" && tok_ex="yes" || tok_ex="no"
+check_item "Nomad ACL token team-${TEAM}-token" "$tok_ex"
+
 grep -q "# BEGIN TEAM ${TEAM}" "${STATE_ROOT}/wg0-lab.conf" 2>/dev/null && wg_ex="yes" || wg_ex="no"
 check_item "WireGuard peer ${TEAM}" "$wg_ex"
 
-PGPASSWORD=labadminpassword psql -h 127.0.0.1 -p 5432 -U labadmin -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='${TEAM_SLUG}_db';" | grep -q 1 && db_ex="yes" || db_ex="no"
+PGPASSWORD="${LAB_PG_PASSWORD}" psql -h 127.0.0.1 -p 5432 -U labadmin -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='${TEAM_SLUG}_db';" | grep -q 1 && db_ex="yes" || db_ex="no"
 check_item "Postgres database ${TEAM_SLUG}_db" "$db_ex"
 
-PGPASSWORD=labadminpassword psql -h 127.0.0.1 -p 5432 -U labadmin -d postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname='${TEAM_SLUG}_user';" | grep -q 1 && role_ex="yes" || role_ex="no"
+PGPASSWORD="${LAB_PG_PASSWORD}" psql -h 127.0.0.1 -p 5432 -U labadmin -d postgres -tAc "SELECT 1 FROM pg_roles WHERE rolname='${TEAM_SLUG}_user';" | grep -q 1 && role_ex="yes" || role_ex="no"
 check_item "Postgres role ${TEAM_SLUG}_user" "$role_ex"
 
 python3 -c '
@@ -65,5 +68,8 @@ except ClientError:
     sys.exit(1)
 ' "sandbox-${TEAM}" && s3_ex="yes" || s3_ex="no"
 check_item "S3 bucket sandbox-${TEAM}" "$s3_ex"
+
+[[ -d "${STATE_ROOT}/teams/${TEAM}" ]] && dir_ex="yes" || dir_ex="no"
+check_item "Local state dir .lab-state/teams/${TEAM}" "$dir_ex"
 
 exit $FAIL

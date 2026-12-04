@@ -3,9 +3,11 @@
   ansible.builtin.shell: |
     set -euo pipefail
     WG_CONF="{{ playbook_dir }}/../.lab-state/wg0-lab.conf"
-    if [ -f "$WG_CONF" ]; then
+    if [ -f "$WG_CONF" ] && grep -q "# BEGIN TEAM {{ team_id }}" "$WG_CONF"; then
       sed -i '/# BEGIN TEAM {{ team_id }}/,/# END TEAM {{ team_id }}/d' "$WG_CONF"
+      echo "CHANGED"
     fi
   args:
     executable: /bin/bash
-  changed_when: false
+  register: wg_rm
+  changed_when: "'CHANGED' in wg_rm.stdout"

@@ -1,0 +1,6 @@
+---
+pg_admin_host: "127.0.0.1"
+pg_admin_port: 5432
+pg_admin_user: "labadmin"
+pg_admin_password: "{{ lookup('env', 'LAB_PG_PASSWORD') | default('labadminpassword', true) }}"
+s3_endpoint_url: "http://127.0.0.1:4566"

@@ -5,25 +5,37 @@
     if [ ! -f "{{ state_dir }}/wg_private.key" ]; then
       wg genkey | tee "{{ state_dir }}/wg_private.key" | wg pubkey > "{{ state_dir }}/wg_public.key"
       chmod 600 "{{ state_dir }}/wg_private.key"
+      echo "CHANGED"
     fi
   args:
     executable: /bin/bash
-  changed_when: false
+  register: wg_keys
+  changed_when: "'CHANGED' in wg_keys.stdout"
 
-- name: Compute deterministic lab tunnel IP and add peer stanza
+- name: Allocate collision-free lab tunnel IP and add peer stanza
   ansible.builtin.shell: |
     set -euo pipefail
     WG_CONF="{{ playbook_dir }}/../.lab-state/wg0-lab.conf"
     touch "$WG_CONF"
+    if grep -q "# BEGIN TEAM {{ team_id }}" "$WG_CONF"; then
+      exit 0
+    fi
     PUB_KEY=$(cat "{{ state_dir }}/wg_public.key")
     HASH_HEX=$(printf '%s' "{{ team_id }}" | sha256sum | cut -c1-4)
     OCT3=$(( 16#${HASH_HEX:0:2} % 250 + 1 ))
     OCT4=$(( 16#${HASH_HEX:2:2} % 250 + 2 ))
-    PEER_IP="10.200.${OCT3}.${OCT4}/32"
-
-    if ! grep -q "# BEGIN TEAM {{ team_id }}" "$WG_CONF"; then
-      printf '# BEGIN TEAM {{ team_id }}\n[Peer]\nPublicKey = %s\nAllowedIPs = %s\n# END TEAM {{ team_id }}\n' "$PUB_KEY" "$PEER_IP" >> "$WG_CONF"
-    fi
+    for OFFSET in $(seq 0 250); do
+      CAND_OCT4=$(( (OCT4 + OFFSET - 2) % 250 + 2 ))
+      PEER_IP="10.200.${OCT3}.${CAND_OCT4}/32"
+      if ! grep -q "AllowedIPs = ${PEER_IP}" "$WG_CONF"; then
+        printf '# BEGIN TEAM {{ team_id }}\n[Peer]\nPublicKey = %s\nAllowedIPs = %s\n# END TEAM {{ team_id }}\n' "$PUB_KEY" "$PEER_IP" >> "$WG_CONF"
+        echo "CHANGED"
+        exit 0
+      fi
+    done
+    echo "ERROR: No free WireGuard lab IP in 10.200.${OCT3}.0/24" >&2
+    exit 1
   args:
     executable: /bin/bash
-  changed_when: false
+  register: wg_peer
+  changed_when: "'CHANGED' in wg_peer.stdout"

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export DOCKER_API_VERSION=1.44
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STATE_ROOT="${REPO_ROOT}/.lab-state"
+export LAB_PG_PASSWORD="${LAB_PG_PASSWORD:-labadminpassword}"
 
 validate_team() {
   local team="${1:-}"
@@ -23,7 +23,7 @@ check_lab_endpoints() {
   pg_isready -h 127.0.0.1 -p 5432 -U labadmin >/dev/null 2>&1 || { echo "ERROR: Lab Postgres (:5432) not reachable." >&2; exit 1; }
   curl -sf http://127.0.0.1:4566/_localstack/health >/dev/null || { echo "ERROR: Lab LocalStack S3 (:4566) not reachable." >&2; exit 1; }
   if [[ ! -s "${STATE_ROOT}/nomad.token" ]]; then
-    echo "ERROR: Missing ${STATE_ROOT}/nomad.token. Bootstrap lab Nomad first." >&2
+    echo "ERROR: Missing ${STATE_ROOT}/nomad.token. Run 'make lab-bootstrap' first." >&2
     exit 1
   fi
 }

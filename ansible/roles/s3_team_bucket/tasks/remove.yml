@@ -7,7 +7,7 @@
       - |
         import boto3
         from botocore.exceptions import ClientError
-        s3 = boto3.client("s3", endpoint_url="http://127.0.0.1:4566", region_name="us-east-1", aws_access_key_id="test", aws_secret_access_key="test")
+        s3 = boto3.client("s3", endpoint_url="{{ s3_endpoint_url }}", region_name="us-east-1", aws_access_key_id="test", aws_secret_access_key="test")
         bucket = "sandbox-{{ team_id }}"
         try:
             s3.head_bucket(Bucket=bucket)
@@ -15,6 +15,8 @@
             if objs:
                 s3.delete_objects(Bucket=bucket, Delete={"Objects": [{"Key": o["Key"]} for o in objs]})
             s3.delete_bucket(Bucket=bucket)
+            print("CHANGED")
         except ClientError:
             pass
-  changed_when: false
+  register: s3_rm
+  changed_when: "'CHANGED' in s3_rm.stdout"
